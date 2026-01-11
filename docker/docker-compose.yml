@@ -1,0 +1,76 @@
+services:
+  # postgres:
+  #   image: postgres:15
+  #   container_name: postgres
+  #   networks: [airflow_default]
+  #   environment:
+  #     POSTGRES_USER: app_user
+  #     POSTGRES_PASSWORD: app_password
+  #     POSTGRES_DB: app_db
+  #   ports:
+  #     - "5432:5432"
+  #   volumes:
+  #     - ../postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+  redis:
+    image: redis:7
+    container_name: redis
+    networks: [airflow_default]
+    ports:
+      - "6379:6379"
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.1
+    container_name: zookeeper
+    networks: [airflow_default]
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: kafka
+    networks: [airflow_default]
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+
+      # Listen on both internal + external
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+
+  
+
+  events-consumer:
+    build:
+      context: ../consumer    # <— consumer folder
+      dockerfile: Dockerfile
+    container_name: events_consumer
+    depends_on: [kafka]
+    restart: unless-stopped
+    networks: [airflow_default]
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+      KAFKA_TOPIC: "events.v1"
+      KAFKA_GROUP_ID: "events-consumer"
+      PGHOST: "pg12"
+      PGPORT: "5432"
+      PGDATABASE: "rapid_read"
+      PGUSER: "kvtm_qa_admin"
+      PGPASSWORD: "7ykrQ39K3PLPa"
+
+networks:
+  airflow_default:
+    external: true
+    name: airflow_default
+
